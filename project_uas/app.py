@@ -1,331 +1,387 @@
 import streamlit as st
+import time
+from logic import MultiQueueTol
 
-st.set_page_config(page_title="Sistem Antrian Tol", page_icon="🛣️", layout="wide")
+st.set_page_config(
+    page_title="Sistem Antrian Tol",
+    page_icon="🚗",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
 
 st.markdown("""
 <style>
-@import url('https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css');
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
 
-html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
-.stApp { background: #0F172A; }
+* { font-family: 'Plus Jakarta Sans', sans-serif; }
 
-/* Sembunyikan elemen bawaan streamlit yang tidak perlu */
+.stApp {
+    background: #07090F;
+    color: #1a202c;
+}
+
 #MainMenu, footer, header { visibility: hidden; }
-.block-container { padding-top: 2rem !important; padding-bottom: 2rem !important; }
+.block-container { padding: 2rem 2.5rem 3rem; max-width: 1200px; }
 
-/* Brand header */
-.brand-wrap {
-    display: flex; align-items: center; justify-content: space-between;
-    margin-bottom: 1.5rem;
+.hero-title {
+    font-size: 2.2rem;
+    font-weight: 700;
+    color: #f0f4f8;
+    margin-bottom: 0.2rem;
+    letter-spacing: -0.03em;
 }
-.brand-inner { display: flex; align-items: center; gap: 12px; }
-.brand-icon {
-    width: 40px; height: 40px; border-radius: 10px;
-    background: #1E293B; display: flex; align-items: center;
-    justify-content: center; font-size: 22px;
-}
-.brand-title { font-size: 17px; font-weight: 600; color: #F8FAFC;; margin: 0; }
-.brand-sub   { font-size: 12px; color: #888; margin: 0; }
-
-/* Stat cards */
-.stat-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 1.25rem; }
-.scard {
-    background: #1E293B; border: 0.5px solid rgba(0,0,0,0.1);
-    border-radius: 10px; padding: 14px 16px;
-}
-.scard-icon { font-size: 20px; margin-bottom: 6px; }
-.scard-val  { font-size: 26px; font-weight: 600; color: #1a1a1a; line-height: 1; }
-.scard-lbl  { font-size: 11px; color: #888; margin-top: 3px; }
-
-/* Input panel */
-.input-panel {
-    background: #1E293B; border: 0.5px solid rgba(0,0,0,0.1);
-    border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1.25rem;
+.hero-accent { color: #2563eb; }
+.hero-sub {
+    font-size: 0.82rem;
+    color: #94a3b8;
+    margin-bottom: 2rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
 }
 
-/* Lane cards */
+.stat-card {
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 1.2rem 1.4rem;
+    border: 1px solid #e2e8f0;
+    position: relative;
+    overflow: hidden;
+}
+.stat-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 4px;
+    border-radius: 0 0 16px 16px;
+}
+.stat-card.tol1::after { background: #3b82f6; }
+.stat-card.tol2::after { background: #8b5cf6; }
+.stat-card.tol3::after { background: #f59e0b; }
+.stat-card.total::after { background: #10b981; }
+
+.stat-label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #94a3b8;
+    margin-bottom: 0.4rem;
+}
+.stat-num {
+    font-size: 2.4rem;
+    font-weight: 700;
+    line-height: 1;
+    color: #1a202c;
+}
+.stat-card.tol1 .stat-num { color: #3b82f6; }
+.stat-card.tol2 .stat-num { color: #8b5cf6; }
+.stat-card.tol3 .stat-num { color: #f59e0b; }
+.stat-card.total .stat-num { color: #10b981; }
+.stat-desc { font-size: 0.75rem; color: #cbd5e1; margin-top: 0.35rem; }
+
+.section-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: #94a3b8;
+    margin-bottom: 0.9rem;
+}
+
 .lane {
-    background: #1E293B; border: 0.5px solid rgba(0,0,0,0.1);
-    border-radius: 12px; overflow: hidden; height: 100%;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 1.2rem;
+    min-height: 260px;
 }
-.lane-hdr {
-    padding: 12px 14px; border-bottom: 0.5px solid rgba(0,0,0,0.08);
-    display: flex; align-items: center; justify-content: space-between;
+.lane-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+    padding-bottom: 0.7rem;
+    border-bottom: 1px solid #f1f5f9;
 }
-.lane-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
-.lane-badge { font-size: 11px; font-weight: 500; padding: 2px 9px; border-radius: 6px; }
-.lane-body  { padding: 10px 12px; min-height: 180px; }
-.chip {
-    display: flex; align-items: center; gap: 8px;
-    padding: 7px 10px; border-radius: 8px; margin-bottom: 6px;
-    border: 0.5px solid rgba(0,0,0,0.09);
+.lane-title { font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.lane-badge {
+    font-size: 0.68rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
     font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
 }
-.chip-num  { font-size: 11px; color: #aaa; min-width: 16px; }
-.chip-name { font-size: 13px; color: #1a1a1a; flex: 1; }
-.chip-front { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 5px; margin-left: auto; }
-.empty-lane { text-align: center; padding: 2.5rem 0; color: #bbb; font-size: 13px; }
-.bar-wrap { padding: 0 12px 12px; }
-.bar-bg   { height: 4px; background: #f0f0f0; border-radius: 2px; overflow: hidden; }
-.bar-fill { height: 4px; border-radius: 2px; transition: width .3s; }
+.lane.tol1 .lane-title { color: #2563eb; }
+.lane.tol2 .lane-title { color: #7c3aed; }
+.lane.tol3 .lane-title { color: #d97706; }
+.lane.tol1 .lane-badge { background: #eff6ff; color: #2563eb; }
+.lane.tol2 .lane-badge { background: #f5f3ff; color: #7c3aed; }
+.lane.tol3 .lane-badge { background: #fffbeb; color: #d97706; }
 
-/* Log */
-.log-wrap {
-    background: #fff; border: 0.5px solid rgba(0,0,0,0.1);
-    border-radius: 12px; overflow: hidden; margin-top: 1.25rem;
+.vehicle-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.5rem 0.8rem;
+    margin-bottom: 0.45rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #334155;
+    border-left: 3px solid;
 }
-.log-hdr {
-    padding: 10px 14px; border-bottom: 0.5px solid rgba(0,0,0,0.08);
-    font-size: 12px; font-weight: 500; color: #888;
-}
-.log-row {
-    display: flex; align-items: center; gap: 10px;
-    padding: 6px 14px; font-family: 'JetBrains Mono', monospace; font-size: 12px;
-}
-.log-row:hover { background: #fafafa; }
-.log-time { color: #bbb; min-width: 64px; }
-.log-pill { font-size: 10px; font-weight: 600; padding: 1px 7px; border-radius: 5px; min-width: 44px; text-align: center; }
-.log-msg  { color: #444; flex: 1; }
-.pill-in  { background: #EAF3DE; color: #27500A; }
-.pill-out { background: #FAEEDA; color: #633806; }
-.pill-err { background: #FCEBEB; color: #791F1F; }
-.pill-sys { background: #F1EFE8; color: #444441; }
-.no-log   { text-align: center; padding: 20px; font-size: 13px; color: #bbb; }
+.lane.tol1 .vehicle-chip { border-left-color: #3b82f6; }
+.lane.tol2 .vehicle-chip { border-left-color: #8b5cf6; }
+.lane.tol3 .vehicle-chip { border-left-color: #f59e0b; }
+.vehicle-pos { font-size: 0.62rem; color: #cbd5e1; min-width: 1.2rem; }
+.vehicle-icon { font-size: 0.95rem; }
 
-/* Override tombol Streamlit */
-.stButton > button {
-    border-radius: 8px !important; font-size: 13px !important;
-    font-weight: 500 !important; height: 36px !important;
-    padding: 0 16px !important; transition: opacity .15s !important;
+.empty-lane {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 150px;
+    color: #e2e8f0;
+    font-size: 0.78rem;
+    gap: 0.4rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 600;
 }
-.stButton > button:hover { opacity: .85 !important; }
+.empty-icon { font-size: 1.8rem; opacity: 0.5; }
 
-div[data-testid="stTextInput"] input {
-    border-radius: 8px !important; font-size: 13px !important;
+.log-container {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 1rem 1.4rem;
+    max-height: 190px;
+    overflow-y: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+}
+.log-entry { padding: 0.28rem 0; border-bottom: 1px solid #f8fafc; color: #94a3b8; }
+.log-entry .log-time { color: #cbd5e1; margin-right: 0.8rem; }
+.log-entry.success .log-msg { color: #059669; }
+.log-entry.warning .log-msg { color: #d97706; }
+.log-entry.info .log-msg { color: #2563eb; }
+
+.stTextInput > label, .stSelectbox > label {
+    color: #64748b !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.stTextInput input {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    color: #1a202c !important;
     font-family: 'JetBrains Mono', monospace !important;
-    background: #fff !important; border: 0.5px solid rgba(0,0,0,0.2) !important;
+    font-size: 0.88rem !important;
 }
-div[data-testid="stSelectbox"] > div > div {
-    border-radius: 8px !important; font-size: 13px !important;
-    background: #fff !important; border: 0.5px solid rgba(0,0,0,0.2) !important;
+.stSelectbox > div > div {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    color: #1a202c !important;
 }
+div[data-testid="stForm"] {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 1.3rem 1.5rem;
+}
+.stButton > button {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    font-size: 0.82rem !important;
+    width: 100% !important;
+    transition: all 0.15s !important;
+}
+.stButton > button:hover {
+    background: #e2e8f0 !important;
+    color: #1a202c !important;
+}
+.stFormSubmitButton > button {
+    background: #2563eb !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 10px !important;
+    font-weight: 700 !important;
+    width: 100% !important;
+}
+.stFormSubmitButton > button:hover {
+    background: #1d4ed8 !important;
+}
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: #f8fafc; }
+::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 99px; }
 </style>
 """, unsafe_allow_html=True)
 
-
-# ── Data ────────────────────────────────────────────────────────────────────
-class Queue:
-    def __init__(self):
-        self.data = []
-    def enqueue(self, k): self.data.append(k)
-    def dequeue(self):
-        return self.data.pop(0) if self.data else None
-    def size(self): return len(self.data)
-    def display(self): return self.data.copy()
-
-class MultiQueueTol:
-    def __init__(self):
-        self.tol = [Queue(), Queue(), Queue()]
-
-    def masuk_tol(self, kendaraan):
-        sizes = [q.size() for q in self.tol]
-        lane = sizes.index(min(sizes))
-        self.tol[lane].enqueue(kendaraan)
-        return lane + 1
-
-    def keluar_tol(self, nomor):
-        return self.tol[nomor - 1].dequeue()
-
-    def lihat_antrian(self):
-        return {i+1: self.tol[i].display() for i in range(3)}
-
-    def total(self):
-        return sum(q.size() for q in self.tol)
+# ─── SESSION STATE ───────────────────────────────────────────────────────────
+if "tol" not in st.session_state:
+    st.session_state.tol = MultiQueueTol()
+if "log" not in st.session_state:
+    st.session_state.log = []
+if "total_masuk" not in st.session_state:
+    st.session_state.total_masuk = 0
+if "total_keluar" not in st.session_state:
+    st.session_state.total_keluar = 0
 
 
-# ── Session State ────────────────────────────────────────────────────────────
-if "tol"        not in st.session_state: st.session_state.tol = MultiQueueTol()
-if "log"        not in st.session_state: st.session_state.log = []
-if "total_masuk"  not in st.session_state: st.session_state.total_masuk = 0
-if "total_keluar" not in st.session_state: st.session_state.total_keluar = 0
-
-tol   = st.session_state.tol
-antrian = tol.lihat_antrian()
-
-LANE_COLORS = [
-    {"dot": "#378ADD", "bg": "#E6F1FB", "txt": "#0C447C", "bar": "#378ADD",
-     "front_bg": "#E6F1FB", "front_txt": "#0C447C"},
-    {"dot": "#1D9E75", "bg": "#E1F5EE", "txt": "#085041", "bar": "#1D9E75",
-     "front_bg": "#E1F5EE", "front_txt": "#085041"},
-    {"dot": "#7F77DD", "bg": "#EEEDFE", "txt": "#3C3489", "bar": "#7F77DD",
-     "front_bg": "#EEEDFE", "front_txt": "#3C3489"},
-]
-
-from datetime import datetime
-def now(): return datetime.now().strftime("%H:%M:%S")
-
-def add_log(tipe, pesan):
-    st.session_state.log.insert(0, {"time": now(), "type": tipe, "msg": pesan})
-    if len(st.session_state.log) > 50:
+def add_log(msg: str, kind: str = "info"):
+    ts = time.strftime("%H:%M:%S")
+    st.session_state.log.insert(0, {"time": ts, "msg": msg, "kind": kind})
+    if len(st.session_state.log) > 30:
         st.session_state.log.pop()
 
 
-# ── Brand Header ─────────────────────────────────────────────────────────────
-col_brand, col_reset = st.columns([5, 1])
-with col_brand:
-    st.markdown("""
-    <div class="brand-wrap">
-      <div class="brand-inner">
-        <div class="brand-icon">🛣️</div>
-        <div>
-          <p class="brand-title">Sistem antrian tol</p>
-          <p class="brand-sub">Multi-lane queue management</p>
-        </div>
-      </div>
-    </div>
-    """, unsafe_allow_html=True)
-with col_reset:
-    st.markdown("<div style='margin-top:1.1rem'>", unsafe_allow_html=True)
-    if st.button("↺ Reset", use_container_width=True):
-        st.session_state.tol = MultiQueueTol()
-        st.session_state.total_masuk = 0
-        st.session_state.total_keluar = 0
-        add_log("sys", "Semua antrian direset")
-        st.rerun()
-    st.markdown("</div>", unsafe_allow_html=True)
+# ─── HEADER ─────────────────────────────────────────────────────────────────
+st.markdown('<div class="hero-title">🛣️ Sim<span class="hero-accent">Tol</span> — Sistem Antrian Tol</div>', unsafe_allow_html=True)
+st.markdown('<div class="hero-sub">Multi-Queue Toll Simulation · Struktur Data</div>', unsafe_allow_html=True)
 
+# ─── STAT CARDS ─────────────────────────────────────────────────────────────
+antrian = st.session_state.tol.lihat_antrian()
+s1 = len(antrian["Tol 1"])
+s2 = len(antrian["Tol 2"])
+s3 = len(antrian["Tol 3"])
+total_antri = s1 + s2 + s3
 
-# ── Stat Cards ───────────────────────────────────────────────────────────────
-antrian = tol.lihat_antrian()
-sizes   = [len(antrian[i]) for i in [1,2,3]]
-mx_idx  = sizes.index(max(sizes))
-sibuk   = f"Tol {mx_idx+1}" if max(sizes) > 0 else "—"
+col1, col2, col3, col4 = st.columns(4)
+with col1:
+    st.markdown(f"""
+    <div class="stat-card tol1">
+        <div class="stat-label">Gate 1 — Antrean</div>
+        <div class="stat-num">{s1}</div>
+        <div class="stat-desc">kendaraan menunggu</div>
+    </div>""", unsafe_allow_html=True)
+with col2:
+    st.markdown(f"""
+    <div class="stat-card tol2">
+        <div class="stat-label">Gate 2 — Antrean</div>
+        <div class="stat-num">{s2}</div>
+        <div class="stat-desc">kendaraan menunggu</div>
+    </div>""", unsafe_allow_html=True)
+with col3:
+    st.markdown(f"""
+    <div class="stat-card tol3">
+        <div class="stat-label">Gate 3 — Antrean</div>
+        <div class="stat-num">{s3}</div>
+        <div class="stat-desc">kendaraan menunggu</div>
+    </div>""", unsafe_allow_html=True)
+with col4:
+    st.markdown(f"""
+    <div class="stat-card total">
+        <div class="stat-label">Total Aktif</div>
+        <div class="stat-num">{total_antri}</div>
+        <div class="stat-desc">Masuk: {st.session_state.total_masuk} · Keluar: {st.session_state.total_keluar}</div>
+    </div>""", unsafe_allow_html=True)
 
-st.markdown(f"""
-<div class="stat-grid">
-  <div class="scard">
-    <div class="scard-icon" style="color:#0C447C">🚗</div>
-    <div class="scard-val">{tol.total()}</div>
-    <div class="scard-lbl">Total antrian</div>
-  </div>
-  <div class="scard">
-    <div class="scard-icon" style="color:#27500A">⬇</div>
-    <div class="scard-val">{st.session_state.total_masuk}</div>
-    <div class="scard-lbl">Total masuk</div>
-  </div>
-  <div class="scard">
-    <div class="scard-icon" style="color:#633806">⬆</div>
-    <div class="scard-val">{st.session_state.total_keluar}</div>
-    <div class="scard-lbl">Total keluar</div>
-  </div>
-  <div class="scard">
-    <div class="scard-icon" style="color:#791F1F">🔥</div>
-    <div class="scard-val">{sibuk}</div>
-    <div class="scard-lbl">Tersibuk</div>
-  </div>
-</div>
-""", unsafe_allow_html=True)
+st.markdown("<br>", unsafe_allow_html=True)
 
+# ─── VISUALISASI LANE ────────────────────────────────────────────────────────
+st.markdown('<div class="section-label">📊 Visualisasi Antrian Real-Time</div>', unsafe_allow_html=True)
 
-# ── Input Panel ──────────────────────────────────────────────────────────────
-st.markdown('<div class="input-panel">', unsafe_allow_html=True)
-c1, c2, c3, c4 = st.columns([3, 1.2, 2, 1.2])
-with c1:
-    nama = st.text_input("Nama / plat kendaraan", placeholder="cth: B 1234 XY",
-                         label_visibility="visible", key="inp_nama")
-with c2:
-    st.markdown("<div style='margin-top:1.65rem'>", unsafe_allow_html=True)
-    if st.button("＋ Masukkan", use_container_width=True, type="primary"):
-        v = nama.strip().upper()
-        if v:
-            lane_no = tol.masuk_tol(v)
-            st.session_state.total_masuk += 1
-            add_log("in", f"{v} masuk ke Tol {lane_no}")
-            st.rerun()
-    st.markdown("</div>", unsafe_allow_html=True)
-with c3:
-    antrian = tol.lihat_antrian()
-    opts = {f"Tol {i} ({len(antrian[i])} kendaraan)": i for i in [1,2,3]}
-    pilihan = st.selectbox("Jalur keluar", list(opts.keys()), label_visibility="visible")
-with c4:
-    st.markdown("<div style='margin-top:1.65rem'>", unsafe_allow_html=True)
-    if st.button("⬆ Proses", use_container_width=True):
-        nomor = opts[pilihan]
-        hasil = tol.keluar_tol(nomor)
-        if hasil:
-            st.session_state.total_keluar += 1
-            add_log("out", f"{hasil} keluar dari Tol {nomor}")
-        else:
-            add_log("err", f"Tol {nomor} sedang kosong")
-        st.rerun()
-    st.markdown("</div>", unsafe_allow_html=True)
-st.markdown('</div>', unsafe_allow_html=True)
+ICONS = ["🚗", "🚌", "🚛", "🏎️", "🚐", "🚑", "🚒"]
 
-
-# ── Lane Cards ───────────────────────────────────────────────────────────────
-antrian = tol.lihat_antrian()
-max_size = max(1, max(len(v) for v in antrian.values()))
-
-lane_cols = st.columns(3, gap="small")
-for idx, (lane_num, col) in enumerate(zip([1,2,3], lane_cols)):
-    c = LANE_COLORS[idx]
-    vehicles = antrian[lane_num]
-    pct = int(len(vehicles) / max_size * 100) if vehicles else 0
-
+def render_lane(nama, kelas, kendaraan_list):
     chips_html = ""
-    if vehicles:
-        for pos, v in enumerate(vehicles):
-            front = (f'<span class="chip-front" style="background:{c["front_bg"]};color:{c["front_txt"]}">depan</span>'
-                     if pos == 0 else "")
-            chips_html += (f'<div class="chip">'
-                           f'<span class="chip-num">{pos+1}</span>'
-                           f'<span style="color:{c["dot"]};font-size:15px">🚗</span>'
-                           f'<span class="chip-name">{v}</span>{front}</div>')
+    if kendaraan_list:
+        for i, k in enumerate(kendaraan_list):
+            icon = ICONS[hash(k) % len(ICONS)]
+            pos_label = "NEXT" if i == 0 else f"#{i+1}"
+            chips_html += f"""
+            <div class="vehicle-chip">
+                <span class="vehicle-pos">{pos_label}</span>
+                <span class="vehicle-icon">{icon}</span>
+                <span>{k}</span>
+            </div>"""
     else:
-        chips_html = '<div class="empty-lane">🚧 Jalur kosong</div>'
+        chips_html = '<div class="empty-lane"><div class="empty-icon">🚦</div><div>Jalur Kosong</div></div>'
 
-    col.markdown(f"""
-    <div class="lane">
-      <div class="lane-hdr">
-        <div class="lane-title">
-          <span class="dot" style="background:{c['dot']}"></span>
-          Tol {lane_num}
+    return f"""
+    <div class="lane {kelas}">
+        <div class="lane-header">
+            <span class="lane-title">⬤ {nama}</span>
+            <span class="lane-badge">{len(kendaraan_list)} kendaraan</span>
         </div>
-        <span class="lane-badge" style="background:{c['bg']};color:{c['txt']}">
-          {len(vehicles)} kendaraan
-        </span>
-      </div>
-      <div class="lane-body">{chips_html}</div>
-      <div class="bar-wrap">
-        <div class="bar-bg">
-          <div class="bar-fill" style="width:{pct}%;background:{c['bar']}"></div>
-        </div>
-      </div>
-    </div>
-    """, unsafe_allow_html=True)
+        {chips_html}
+    </div>"""
 
+c1, c2, c3 = st.columns(3)
+with c1:
+    st.html(render_lane("Gate 1", "tol1", antrian["Tol 1"]))
+with c2:
+    st.html(render_lane("Gate 2", "tol2", antrian["Tol 2"]))
+with c3:
+    st.html(render_lane("Gate 3", "tol3", antrian["Tol 3"]))
 
-# ── Log Aktivitas ─────────────────────────────────────────────────────────────
-pill_map = {"in": "pill-in", "out": "pill-out", "err": "pill-err", "sys": "pill-sys"}
-lbl_map  = {"in": "masuk",   "out": "keluar",   "err": "error",    "sys": "sistem"}
+st.markdown("<br>", unsafe_allow_html=True)
+
+# ─── KONTROL ────────────────────────────────────────────────────────────────
+col_in, col_out = st.columns([1, 1], gap="large")
+
+with col_in:
+    st.markdown('<div class="section-label">🚗 Kendaraan Masuk</div>', unsafe_allow_html=True)
+    with st.form("form_masuk", clear_on_submit=True):
+        plat = st.text_input("Nomor Plat / ID Kendaraan", placeholder="Contoh: B 1234 ABC")
+        submitted = st.form_submit_button("➕ Masukkan ke Antrian Terpendek")
+        if submitted:
+            if plat.strip():
+                result = st.session_state.tol.masuk_tol(plat.strip().upper())
+                st.session_state.total_masuk += 1
+                add_log(result, "success")
+                st.rerun()
+            else:
+                st.warning("Masukkan nomor plat terlebih dahulu.")
+
+with col_out:
+    st.markdown('<div class="section-label">✅ Kendaraan Keluar</div>', unsafe_allow_html=True)
+    with st.form("form_keluar"):
+        gate = st.selectbox("Pilih Gate", options=[1, 2, 3], format_func=lambda x: f"Gate {x}")
+        keluar_btn = st.form_submit_button("⬅️ Proses Kendaraan Keluar")
+        if keluar_btn:
+            result = st.session_state.tol.keluar_tol(gate)
+            if result != "Antrian kosong":
+                st.session_state.total_keluar += 1
+                add_log(f"{result} → keluar dari Gate {gate}", "warning")
+            else:
+                add_log(f"Gate {gate}: antrian kosong!", "info")
+            st.rerun()
+
+# ─── LOG AKTIVITAS ───────────────────────────────────────────────────────────
+st.markdown("<br>", unsafe_allow_html=True)
+st.markdown('<div class="section-label">📋 Log Aktivitas</div>', unsafe_allow_html=True)
 
 if st.session_state.log:
-    rows = "".join(
-        f'<div class="log-row">'
-        f'<span class="log-time">{l["time"]}</span>'
-        f'<span class="log-pill {pill_map[l["type"]]}">{lbl_map[l["type"]]}</span>'
-        f'<span class="log-msg">{l["msg"]}</span>'
-        f'</div>'
-        for l in st.session_state.log[:25]
-    )
+    entries_html = ""
+    for entry in st.session_state.log:
+        entries_html += f"""
+        <div class="log-entry {entry['kind']}">
+            <span class="log-time">{entry['time']}</span>
+            <span class="log-msg">{entry['msg']}</span>
+        </div>"""
+    st.markdown(f'<div class="log-container">{entries_html}</div>', unsafe_allow_html=True)
 else:
-    rows = '<div class="no-log">Belum ada aktivitas</div>'
+    st.markdown('<div class="log-container"><div class="log-entry info"><span class="log-msg">Belum ada aktivitas. Masukkan kendaraan untuk memulai.</span></div></div>', unsafe_allow_html=True)
 
-st.markdown(f"""
-<div class="log-wrap">
-  <div class="log-hdr">📋 Log aktivitas</div>
-  {rows}
-</div>
-""", unsafe_allow_html=True)
+st.markdown("<br>", unsafe_allow_html=True)
+if st.button("🔄 Reset Semua Antrian"):
+    st.session_state.tol = MultiQueueTol()
+    st.session_state.log = []
+    st.session_state.total_masuk = 0
+    st.session_state.total_keluar = 0
+    add_log("Sistem direset oleh operator.", "info")
+    st.rerun()
